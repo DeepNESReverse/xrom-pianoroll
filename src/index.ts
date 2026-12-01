@@ -17,13 +17,14 @@ export {
   type PianoRollOptions,
   type RollNote,
   type TrackStyle,
-} from './view.js';
+} from "./view.js";
 export {
   FULL_PIANO,
   MAX_WHITE_KEY_WIDTH,
   MIN_WHITE_KEY_WIDTH,
   WHITE_KEY_ASPECT,
   chooseRange,
+  pitchReach,
   isBlackKey,
   keyboardDepth,
   keyboardLayout,
@@ -34,8 +35,14 @@ export {
   whiteKeyCount,
   type KeyGeometry,
   type KeyboardLayout,
-} from './keyboard.js';
-export { BEYOND_FACE, SHADOW_REFERENCE_WIDTH, beyondRuns, keyStyle } from './keys.js';
+  type ReachingNote,
+} from "./keyboard.js";
+export {
+  BEYOND_FACE,
+  SHADOW_REFERENCE_WIDTH,
+  beyondRuns,
+  keyStyle,
+} from "./keys.js";
 // The core, for anyone who drew with these before they had a package of their own.
 export {
   RollView,
@@ -53,4 +60,4 @@ export {
   type PitchCurve,
   type RollSurface,
   type Spark,
-} from '@xromdev/roll';
+} from "@xromdev/roll";

@@ -24,7 +24,20 @@ const BLACK_IN_OCTAVE = [
   false,
 ];
 
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const NOTE_NAMES = [
+  "C",
+  "C#",
+  "D",
+  "D#",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "A#",
+  "B",
+];
 
 /**
  * A piano keyboard, in millimetres.
@@ -60,7 +73,8 @@ export const BLACK_HEIGHT_RATIO = BLACK_LENGTH_MM / WHITE_LENGTH_MM;
 export const WHITE_KEY_ASPECT = WHITE_LENGTH_MM / WHITE_WIDTH_MM;
 
 /** The depth a keyboard of this key width must have. */
-export const keyboardDepth = (whiteWidth: number) => whiteWidth * WHITE_KEY_ASPECT;
+export const keyboardDepth = (whiteWidth: number) =>
+  whiteWidth * WHITE_KEY_ASPECT;
 
 /** The widest key that fits a keyboard this deep. The inverse of the above. */
 export const keyWidthForDepth = (depth: number) => depth / WHITE_KEY_ASPECT;
@@ -85,7 +99,8 @@ export const slipDepth = (whiteWidth: number) => whiteWidth * SLIP_RATIO;
  * one width and it has to be solved for rather than guessed: keys and slip
  * together are `WHITE_KEY_ASPECT + SLIP_RATIO` times the width.
  */
-export const keyWidthForStrip = (strip: number) => strip / (WHITE_KEY_ASPECT + SLIP_RATIO);
+export const keyWidthForStrip = (strip: number) =>
+  strip / (WHITE_KEY_ASPECT + SLIP_RATIO);
 
 /**
  * Height the slip is given when it carries the sounding notes' names.
@@ -108,7 +123,8 @@ export const NAME_PLATE = 15;
  * side.
  */
 export const stripForKeyWidth = (whiteWidth: number, withNames = false) =>
-  keyboardDepth(whiteWidth) + Math.max(slipDepth(whiteWidth), withNames ? NAME_PLATE : 0);
+  keyboardDepth(whiteWidth) +
+  Math.max(slipDepth(whiteWidth), withNames ? NAME_PLATE : 0);
 
 /** How many white keys a range holds — what a keyboard divides its width by. */
 export function whiteKeyCount(from: number, to: number): number {
@@ -180,7 +196,10 @@ export interface KeyboardLayout {
  * and one that begins mid-octave reads as a cropped photograph of a piano
  * rather than as an instrument.
  */
-export function snapRange(from: number, to: number): { from: number; to: number } {
+export function snapRange(
+  from: number,
+  to: number,
+): { from: number; to: number } {
   const lo = Math.min(from, to);
   const hi = Math.max(from, to);
   return {
@@ -191,17 +210,41 @@ export function snapRange(from: number, to: number): { from: number; to: number 
 
 /** The snapped range that covers every note, or `fallback` for no notes at all. */
 export function noteRange(
-  notes: readonly { midi: number }[],
-  fallback: { from: number; to: number } = { from: 48, to: 83 }
+  notes: readonly ReachingNote[],
+  fallback: { from: number; to: number } = { from: 48, to: 83 },
 ): { from: number; to: number } {
   if (notes.length === 0) return snapRange(fallback.from, fallback.to);
+  const [lo, hi] = pitchReach(notes);
+  return snapRange(lo, hi);
+}
+
+/** A note and, when its pitch travels, the curve it travels along (`[position, semitones]`). */
+export interface ReachingNote {
+  midi: number;
+  bend?: readonly (readonly [number, number])[];
+}
+
+/**
+ * The lowest and highest pitch the notes sound, their slides' ends with them, rounded to keys.
+ *
+ * A slide is drawn from the key it started on, so the keys it runs to have to be on the
+ * keyboard: a slide 46 semitones up from A5 ends on G9, and with the range taken from the A5
+ * alone the piano stopped at C8 and the glowing line ran on past the last key, over nothing.
+ */
+export function pitchReach(notes: readonly ReachingNote[]): [number, number] {
   let lo = Infinity;
   let hi = -Infinity;
   for (const note of notes) {
-    if (note.midi < lo) lo = note.midi;
-    if (note.midi > hi) hi = note.midi;
+    let low = note.midi;
+    let high = note.midi;
+    for (const [, semitones] of note.bend ?? []) {
+      low = Math.min(low, note.midi + semitones);
+      high = Math.max(high, note.midi + semitones);
+    }
+    lo = Math.min(lo, Math.max(MIDI_MIN, Math.round(low)));
+    hi = Math.max(hi, Math.min(MIDI_MAX, Math.round(high)));
   }
-  return snapRange(lo, hi);
+  return [lo, hi];
 }
 
 /**
@@ -216,13 +259,15 @@ export function keyboardLayout(
   from: number,
   to: number,
   width: number,
-  maxWhiteWidth = MAX_WHITE_KEY_WIDTH
+  maxWhiteWidth = MAX_WHITE_KEY_WIDTH,
 ): KeyboardLayout {
   const whites: number[] = [];
-  for (let midi = from; midi <= to; midi++) if (!isBlackKey(midi)) whites.push(midi);
+  for (let midi = from; midi <= to; midi++)
+    if (!isBlackKey(midi)) whites.push(midi);
 
   const whiteCount = whites.length;
-  const whiteWidth = whiteCount > 0 ? Math.min(width / whiteCount, maxWhiteWidth) : 0;
+  const whiteWidth =
+    whiteCount > 0 ? Math.min(width / whiteCount, maxWhiteWidth) : 0;
   const blackWidth = whiteWidth * BLACK_WIDTH_RATIO;
   // Capped keys leave slack, and a keyboard hugging the left edge of a wide
   // panel looks like a mistake; centre it and the falling area lines up with it.
@@ -236,7 +281,9 @@ export function keyboardLayout(
     height: 1,
     whiteIndex: i,
   }));
-  const byMidi = new Map<number, KeyGeometry>(keys.map((key) => [key.midi, key]));
+  const byMidi = new Map<number, KeyGeometry>(
+    keys.map((key) => [key.midi, key]),
+  );
 
   for (let midi = from; midi <= to; midi++) {
     if (!isBlackKey(midi)) continue;
@@ -288,19 +335,17 @@ export function keyboardLayout(
  * it is not, and the boundary is a number rather than a guess.
  */
 export function chooseRange(
-  notes: readonly { midi: number }[],
+  notes: readonly ReachingNote[],
   width: number,
-  options: { minWhiteWidth?: number; fallback?: { from: number; to: number } } = {}
+  options: {
+    minWhiteWidth?: number;
+    fallback?: { from: number; to: number };
+  } = {},
 ): { from: number; to: number; full: boolean } {
   const minWhite = options.minWhiteWidth ?? MIN_WHITE_KEY_WIDTH;
   // Only past an end does it stretch: a top note of C8 is still the piano's — rounded up to its
   // octave first, Truck Stop's pulse 2 got eleven keys it never plays.
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const note of notes) {
-    if (note.midi < lo) lo = note.midi;
-    if (note.midi > hi) hi = note.midi;
-  }
+  const [lo, hi] = pitchReach(notes);
   const from = lo < FULL_PIANO.from ? snapRange(lo, hi).from : FULL_PIANO.from;
   const to = hi > FULL_PIANO.to ? snapRange(lo, hi).to : FULL_PIANO.to;
   if (width >= whiteKeyCount(from, to) * minWhite) {
@@ -310,4 +355,5 @@ export function chooseRange(
 }
 
 /** Is this a key a piano has — A0 to C8? */
-export const onPiano = (midi: number) => midi >= FULL_PIANO.from && midi <= FULL_PIANO.to;
+export const onPiano = (midi: number) =>
+  midi >= FULL_PIANO.from && midi <= FULL_PIANO.to;
